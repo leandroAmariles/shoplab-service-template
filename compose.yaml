@@ -1,0 +1,43 @@
+# Local run of the service with its own database: GITHUB_TOKEN=... docker compose up --build
+# GITHUB_TOKEN (read:packages) is only a build secret. The password below is a local placeholder, never a real one.
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg16
+    environment:
+      POSTGRES_DB: shoplab
+      POSTGRES_USER: shoplab
+      POSTGRES_PASSWORD: change-me-local-only
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      # Over TCP: the temporary server of the first start listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U shoplab -d shoplab"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  service:
+    build:
+      context: .
+      secrets:
+        - github_token
+    environment:
+      POSTGRES_URL: jdbc:postgresql://postgres:5432/shoplab
+      R2DBC_URL: r2dbc:postgresql://postgres:5432/shoplab
+      POSTGRES_USER: shoplab
+      POSTGRES_PASSWORD: change-me-local-only
+    ports:
+      - "${SERVICE_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/actuator/health/readiness"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+secrets:
+  github_token:
+    environment: GITHUB_TOKEN

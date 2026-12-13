@@ -17,9 +17,7 @@ class ServiceSmokeTest {
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> TestDatabase.instance().getJdbcUrl());
-        registry.add("spring.datasource.username", () -> TestDatabase.instance().getUsername());
-        registry.add("spring.datasource.password", () -> TestDatabase.instance().getPassword());
+        TestDatabase.register(registry);
     }
 
     private WebTestClient client() {

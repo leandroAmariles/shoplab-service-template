@@ -9,7 +9,8 @@ firmada.
 1. Genera el repositorio desde esta plantilla.
 2. Cambia `template-service` por el nombre del servicio en `pom.xml`, `release-please-config.json`,
    `src/main/resources/application.yml` y `.github/workflows/`. Cambia también el nombre de la base en `R2DBC_URL` y
-   `POSTGRES_URL` (valores por defecto de `application.yml`) y en `compose.yaml`.
+   `POSTGRES_URL` (valores por defecto de `application.yml`) y en `compose.yaml`, y el esquema por defecto en todas las
+   apariciones de `${SERVICE_SCHEMA:template}`, junto con la carpeta `db/migration/template`.
 3. Añade `DEPLOY_APP_ID` (variable) y `DEPLOY_APP_PRIVATE_KEY` y `RELEASE_PLEASE_TOKEN` (secretos).
 4. Tras la primera release, haz público el paquete de la imagen (no es reversible).
 

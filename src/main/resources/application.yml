@@ -5,12 +5,26 @@ server:
 spring:
   application:
     name: ${SERVICE_NAME:template-service}
-  datasource:
-    url: ${POSTGRES_URL:jdbc:postgresql://localhost:5432/shoplab}
+  # The application reads and writes over R2DBC; JDBC is only for Flyway, which migrates at startup (ADR-0041).
+  # No bean may open a reactive connection while the context starts: it would be opened before the migration.
+  r2dbc:
+    url: ${R2DBC_URL:r2dbc:postgresql://localhost:5432/shoplab}
     username: ${POSTGRES_USER:shoplab}
     password: ${POSTGRES_PASSWORD:change-me-local-only}
+    properties:
+      # search_path: the schema of the service, plus public for the types and operators of the extensions.
+      schema: ${SERVICE_SCHEMA:template},public
+    pool:
+      initial-size: 2
+      max-size: 10
+      max-idle-time: 10m
+      max-acquire-time: 5s
+      validation-query: SELECT 1
   # One schema per service (ADR-0015), with its own history table.
   flyway:
+    url: ${POSTGRES_URL:jdbc:postgresql://localhost:5432/shoplab}
+    user: ${POSTGRES_USER:shoplab}
+    password: ${POSTGRES_PASSWORD:change-me-local-only}
     schemas: ${SERVICE_SCHEMA:template}
     default-schema: ${SERVICE_SCHEMA:template}
     locations: classpath:db/migration/${SERVICE_SCHEMA:template}
@@ -29,10 +43,16 @@ management:
         enabled: true
       group:
         readiness:
-          include: readinessState,db
+          include: readinessState,r2dbc
   metrics:
     tags:
       application: ${spring.application.name}
+  # Metrics are scraped from /actuator/prometheus, never pushed. Traces are not exported either: that starts only
+  # if MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT is set, so do not declare that property here.
+  otlp:
+    metrics:
+      export:
+        enabled: false
 
 logging:
   structured:

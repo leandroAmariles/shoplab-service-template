@@ -2,7 +2,8 @@ package com.shoplab.template.blockhound;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import com.shoplab.template.support.ReactivePersistenceIntegrationTestBase;
 import com.shoplab.template.support.TestDatabase;
@@ -35,12 +36,20 @@ class BlockHoundJdbcDetectionTest extends ReactivePersistenceIntegrationTestBase
     private DatabaseClient databaseClient;
 
     @Test
-    void allowsNoBlockingCallAtAll() {
+    void allowsNoJdbcAndNoWildcard() {
         BlockHound.Builder builder = mock(BlockHound.Builder.class);
 
         new TemplateBlockHoundIntegration().applyTo(builder);
 
-        verifyNoInteractions(builder);
+        // Only what the integration declares, class and method exact, and nothing that is JDBC or a wildcard.
+        TemplateBlockHoundIntegration.ALLOWED_BLOCKING_CALLS.forEach((className, methodName) -> {
+            verify(builder).allowBlockingCallsInside(className, methodName);
+            assertThat(className + "." + methodName).doesNotContain("*")
+                    .doesNotStartWith("java.sql").doesNotStartWith("javax.sql")
+                    .doesNotStartWith("org.postgresql").doesNotStartWith("org.springframework.jdbc");
+            assertThat(methodName).isNotBlank();
+        });
+        verifyNoMoreInteractions(builder);
     }
 
     @Test

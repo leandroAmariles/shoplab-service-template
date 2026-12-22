@@ -8,7 +8,7 @@ import static org.springframework.web.reactive.function.server.RouterFunctions.r
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
-import com.shoplab.template.support.TestDatabase;
+import com.shoplab.template.support.ReactivePersistenceIntegrationTestBase;
 import io.opentelemetry.api.trace.SpanKind;
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
 import io.opentelemetry.sdk.trace.SpanProcessor;
@@ -24,8 +24,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.r2dbc.core.DatabaseClient;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.server.RouterFunction;
 import org.springframework.web.reactive.function.server.ServerResponse;
@@ -47,7 +45,7 @@ import java.util.stream.IntStream;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "management.tracing.sampling.probability=1.0")
-class DatabaseCorrelationTracingTest {
+class DatabaseCorrelationTracingTest extends ReactivePersistenceIntegrationTestBase {
 
     private static final String LOGGER = "com.shoplab.template.observability.QueryEndpoint";
     private static final String BOUND_VALUE = "bound-value-that-must-not-be-traced";
@@ -85,11 +83,6 @@ class DatabaseCorrelationTracingTest {
         SpanProcessor inMemorySpanProcessor(InMemorySpanExporter exporter) {
             return SimpleSpanProcessor.create(exporter);
         }
-    }
-
-    @DynamicPropertySource
-    static void database(DynamicPropertyRegistry registry) {
-        TestDatabase.register(registry);
     }
 
     @BeforeEach

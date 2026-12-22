@@ -2,23 +2,23 @@ package com.shoplab.template.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.shoplab.template.support.ReactivePersistenceIntegrationTestBase;
 import com.shoplab.template.support.TestDatabase;
+import io.r2dbc.spi.ConnectionFactoryOptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.r2dbc.autoconfigure.R2dbcConnectionDetails;
 import org.springframework.boot.r2dbc.autoconfigure.R2dbcProperties;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.r2dbc.core.DatabaseClient;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import javax.sql.DataSource;
 
 import java.time.Duration;
 
 /** The persistence a generated service starts with: Flyway migrates over JDBC, the application queries over R2DBC. */
-@SpringBootTest
-class R2dbcPersistenceIntegrationTest {
+class R2dbcPersistenceIntegrationTest extends ReactivePersistenceIntegrationTestBase {
 
     @Autowired
     private DatabaseClient databaseClient;
@@ -29,10 +29,8 @@ class R2dbcPersistenceIntegrationTest {
     @Autowired
     private R2dbcProperties properties;
 
-    @DynamicPropertySource
-    static void database(DynamicPropertyRegistry registry) {
-        TestDatabase.register(registry);
-    }
+    @Autowired
+    private R2dbcConnectionDetails connectionDetails;
 
     @Test
     void migratesTheSchemaOfTheServiceAndRecordsItInItsOwnHistory() {
@@ -71,6 +69,15 @@ class R2dbcPersistenceIntegrationTest {
                 .block();
 
         assertThat(name).isEqualTo("reactive row");
+    }
+
+    @Test
+    void connectsToTheContainerOfTheTestsAndNotToTheDatabaseOfTheConfiguration() {
+        ConnectionFactoryOptions options = connectionDetails.getConnectionFactoryOptions();
+
+        assertThat(options.getValue(ConnectionFactoryOptions.HOST)).isEqualTo(TestDatabase.instance().getHost());
+        assertThat(options.getValue(ConnectionFactoryOptions.PORT))
+                .isEqualTo(TestDatabase.instance().getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT));
     }
 
     @Test

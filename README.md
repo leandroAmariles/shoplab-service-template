@@ -53,6 +53,47 @@ conocería lo que la migración crea (por ejemplo, el tipo `vector`).
   `MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT` con la URL OTLP del colector; no declares la propiedad en
   `application.yml`, ni vacía. Se muestrea el 10 % de las peticiones (`management.tracing.sampling.probability`).
 
+## Pruebas de persistencia reactiva
+
+Las pruebas que necesitan la base heredan de `ReactivePersistenceIntegrationTestBase` (`src/test/.../support`). Es el
+molde que copian los servicios: la plantilla no publica una librería de pruebas.
+
+- **Un solo PostgreSQL por JVM** (`pgvector/pgvector:0.8.7-pg16`, la imagen de `compose.yaml`). La clase base lo declara
+  en un campo estático con `@ServiceConnection(type = {R2dbcConnectionDetails.class, FlywayConnectionDetails.class})`:
+  R2DBC y Flyway reciben la conexión, y no hay ningún `DataSource` para la aplicación. No lo declares como bean: Spring
+  Boot detiene todo bean `Startable` al destruir un contexto, y el contenedor es de todos los contextos.
+- `TestDatabaseConfiguration` conserva `spring.r2dbc.properties` (el `search_path` `<esquema>,public`), que
+  `@ServiceConnection` descartaría. Las cotas del pool siguen siendo las de `application.yml`.
+- Las pruebas que sobrescriben las URL (una base vacía, una base caída) no heredan de la clase base y usan
+  `TestDatabase.register`.
+
+**Patrones de referencia** (`src/test/.../persistence`, sin código de ejemplo en `src/main`):
+
+- `ReactiveAdapterReferenceIntegrationTest` muestra con `StepVerifier` y plazo (`verify(Duration)`) lo que debe probar
+  todo adaptador R2DBC: éxito, vacío, error traducido y cancelación de un `Flux` sin fugas de conexión
+  (`r2dbc.pool.acquired` vuelve a 0). Solo la clave duplicada (`DuplicateKeyException` o `SQLState` `23505` en la cadena
+  de causas) es `BusinessException`; cualquier otro fallo de la base (`NOT NULL` `23502`, SQL técnico) es
+  `TechnicalException`. El adaptador no conoce `ResponseEntity`.
+- `ReactiveTransactionRollbackIntegrationTest` muestra con `TransactionalOperator` que una escritura múltiple se
+  confirma entera o no queda nada, y que la prueba comprueba que la primera escritura ocurrió dentro de la transacción
+  antes de fallar. Aísla sus filas con un prefijo propio, porque la base es compartida.
+- Un `null` en un `bind` de `DatabaseClient` lanza al instante: se enlaza con `bindNull(nombre, Tipo.class)`.
+
+**BlockHound** vigila toda la suite (se instala una vez por sesión de JUnit con `BlockHoundSessionListener`) y no
+tiene ninguna excepción: ni JDBC ni comodines (`TemplateBlockHoundIntegration`). `BlockHoundJdbcDetectionTest` prueba
+que una llamada JDBC en un hilo no bloqueante falla con `BlockingOperationError`. Si una librería de infraestructura
+bloquea de verdad, permite solo esa clase y ese método, con el motivo al lado. Surefire lleva
+`-XX:+AllowRedefinitionToAddDeleteMethods` junto al agente de JaCoCo.
+
+**ArchUnit**: `ReactivePersistenceArchitectureRules.noJdbcOutsideFlyway()` prohíbe en producción `java.sql`,
+`javax.sql`, Spring JDBC (`JdbcTemplate`, `JdbcClient`) y `BlockingCalls`, dependencia o existencia, salvo la
+configuración de Flyway (`..flyway..`, `ModuleSchemaMigrator`). Está activa en la plantilla sin excepciones. Un servicio
+que convive con JDBC (`shoplab.persistence.mode=jdbc|r2dbc`) usa
+`noJdbcOutsideFlyway(List.of("..jdbc..", "..blocking.."), List.of("DatabaseConfig"))`, con sus adaptadores heredados en
+un subpaquete `..persistence.jdbc..` para no desproteger los adaptadores R2DBC de `..persistence..`, y cambia a
+`noJdbcOutsideFlyway()` al retirar JDBC. `ReactivePersistenceArchitectureTest` se prueba a sí misma con los fixtures
+de `architecture/violations`.
+
 ## Construir
 
 ```bash

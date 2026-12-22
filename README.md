@@ -80,10 +80,12 @@ molde que copian los servicios: la plantilla no publica una librería de pruebas
 - Un `null` en un `bind` de `DatabaseClient` lanza al instante: se enlaza con `bindNull(nombre, Tipo.class)`.
 
 **BlockHound** vigila toda la suite (se instala una vez por sesión de JUnit con `BlockHoundSessionListener`) y no
-tiene ninguna excepción: ni JDBC ni comodines (`TemplateBlockHoundIntegration`). `BlockHoundJdbcDetectionTest` prueba
-que una llamada JDBC en un hilo no bloqueante falla con `BlockingOperationError`. Si una librería de infraestructura
-bloquea de verdad, permite solo esa clase y ese método, con el motivo al lado. Surefire lleva
-`-XX:+AllowRedefinitionToAddDeleteMethods` junto al agente de JaCoCo.
+tiene ninguna excepción de JDBC ni comodines (`TemplateBlockHoundIntegration`). Su único permiso es la lectura de
+`/dev/urandom` del JDK en Linux (`NativePRNG$RandomIO#implNextBytes`), que piden en el bucle de eventos el cliente
+SCRAM del driver al autenticar y `UUID.randomUUID` del filtro de correlación; en Windows no ocurre, por eso solo
+falla en CI. `BlockHoundJdbcDetectionTest` prueba que una llamada JDBC en un hilo no bloqueante falla con
+`BlockingOperationError`. Si otra librería de infraestructura bloquea de verdad, permite solo esa clase y ese método,
+con el motivo al lado. Surefire lleva `-XX:+AllowRedefinitionToAddDeleteMethods` junto al agente de JaCoCo.
 
 **ArchUnit**: `ReactivePersistenceArchitectureRules.noJdbcOutsideFlyway()` prohíbe en producción `java.sql`,
 `javax.sql`, Spring JDBC (`JdbcTemplate`, `JdbcClient`) y `BlockingCalls`, dependencia o existencia, salvo la
